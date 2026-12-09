@@ -2,7 +2,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { formatDuration, formatSize, formatTime } from '../utils/format.js'
 import { mediaUrl } from '../utils/media.js'
 import Avatar from './Avatar.jsx'
-import { FileIcon } from './Icons.jsx'
+import { FileIcon, PhoneIcon, VideoIcon } from './Icons.jsx'
 import MessageStatus from './MessageStatus.jsx'
 
 function Attachment({ message, onZoom, onMediaLoad }) {
@@ -56,7 +56,10 @@ export default function MessageBubble({ message, mine, isGroup, first, last, sho
     const missed = message.call?.status === 'missed' || message.call?.status === 'cancelled'
     return (
       <div className="call-row">
-        <span className={missed ? 'danger-text' : ''}>{message.call?.callType === 'video' ? '📹' : '📞'} {content}</span>
+        <span className={missed ? 'danger-text' : ''}>
+          {message.call?.callType === 'video' ? <VideoIcon size={16} /> : <PhoneIcon size={16} />}
+          {content}
+        </span>
       </div>
     )
   }

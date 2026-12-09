@@ -197,7 +197,7 @@ export default function CallProvider({ children }) {
       socket.off('call:media_state', onMedia)
       socket.off('call:peer_reconnected', onPeerReconnected)
     }
-  }, [socketRef, call, phase, cleanup, flushIce, addIce])
+  }, [socketRef, chat.connected, chat.epoch, call, phase, cleanup, flushIce, addIce])
 
   useEffect(() => {
     if (!chat.connected || (phase !== 'connecting' && phase !== 'active') || !callIdRef.current) return

@@ -73,7 +73,7 @@ export default function AppShell() {
                 : <div className="call-avatar">{call.call?.callee?.name?.[0] || call.call?.caller?.name?.[0] || 'C'}</div>}
               {call.call?.type === 'video' && call.localStream && <video className="local-video" ref={(el) => { if (el) el.srcObject = call.localStream }} autoPlay playsInline muted />}
               {call.call?.type === 'audio' && call.remoteStream && <audio autoPlay ref={(el) => { if (el) el.srcObject = call.remoteStream }} />}
-              {!call.peerMedia.audio && <span className="muted">🔇 Peer muted</span>}
+              {!call.peerMedia.audio && <span className="muted">Peer muted</span>}
               <div className="call-actions">
                 <button className="btn btn-quiet" onClick={call.toggleMute}>{call.muted ? 'Unmute' : 'Mute'}</button>
                 {call.call?.type === 'video' && <button className="btn btn-quiet" onClick={call.toggleCamera}>{call.cameraOff ? 'Camera on' : 'Camera off'}</button>}

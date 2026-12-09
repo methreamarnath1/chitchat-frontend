@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as api from '../api/endpoints.js'
 import EmptyState from '../components/EmptyState.jsx'
+import { PhoneIcon, VideoIcon } from '../components/Icons.jsx'
 import { useCall } from '../hooks/useCall.js'
 import { formatListTime, formatDuration } from '../utils/format.js'
 
@@ -42,7 +43,10 @@ export default function Calls() {
               return (
                 <li key={item.id}>
                   <button className="call-history-row" onClick={() => callback(item)}>
-                    <span className={item.missed ? 'danger-text' : ''}>{item.direction === 'outgoing' ? '↗' : '↙'} {item.type === 'video' ? '📹' : '📞'}</span>
+                    <span className={item.missed ? 'danger-text' : ''}>
+                      <span aria-hidden="true">{item.direction === 'outgoing' ? '↗' : '↙'}</span>
+                      {item.type === 'video' ? <VideoIcon size={17} /> : <PhoneIcon size={17} />}
+                    </span>
                     <span className="call-history-name"><strong className={item.missed ? 'danger-text' : ''}>{peer?.name || 'Unknown'}</strong><small>{formatListTime(item.startedAt)} · {item.duration ? formatDuration(item.duration) : item.status}</small></span>
                     <span>{item.direction}</span>
                   </button>

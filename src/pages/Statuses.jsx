@@ -28,7 +28,7 @@ export default function Statuses() {
   const [viewer, setViewer] = useState(null)
   const [statusIndex, setStatusIndex] = useState(0)
   const [text, setText] = useState('')
-  const [background, setBackground] = useState('#128C7E')
+  const [background, setBackground] = useState('#ff5a1f')
   const [file, setFile] = useState(null)
   const [caption, setCaption] = useState('')
   const [hiddenFrom, setHiddenFrom] = useState([])
@@ -139,7 +139,7 @@ export default function Statuses() {
             {mine.map((status) => (
               <div className="card status-card" key={status.id}>
                 <button className="link" onClick={() => openStatuses([status])}>{status.type === 'text' ? status.content : status.content || 'Photo/video status'}</button>
-                <span className="muted">👁 {status.viewCount || 0}</span>
+                <span className="muted">Views {status.viewCount || 0}</span>
                 <button className="link" onClick={() => showViewers(status.id)}>Viewers</button>
                 <button className="link danger-text" onClick={() => remove(status.id)}>Delete</button>
               </div>
