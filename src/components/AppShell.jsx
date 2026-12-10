@@ -5,14 +5,64 @@ import { updateProfile } from '../api/endpoints.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useChat } from '../hooks/useChat.js'
 import { useCall } from '../hooks/useCall.js'
+import Avatar from './Avatar.jsx'
 import BottomTabs from './BottomTabs.jsx'
 import Sidebar from './Sidebar.jsx'
 
 const TAB_ROUTES = ['/chats', '/contacts', '/statuses', '/calls', '/settings']
 
+function GroupVoiceStage({ call, conversation, currentUser }) {
+  const memberById = new Map((conversation?.participants || []).map((member) => [member.id, member]))
+  memberById.set(currentUser.id, { ...currentUser, name: currentUser.name || 'You' })
+  const activeIds = call.call.participantIds
+    || call.call.participants?.map((participant) => typeof participant === 'string' ? participant : participant.id)
+    || [currentUser.id]
+  const participants = [...new Set([...activeIds, currentUser.id])]
+    .map((id) => memberById.get(id) || { id, name: 'Participant' })
+  const count = participants.length
+  const orbitParticipants = participants.filter((participant) => participant.id !== call.groupSpeakerId)
+
+  return (
+    <section className="group-voice-stage" aria-label="Group call participants">
+      {participants.map((participant) => {
+        const speaking = participant.id === call.groupSpeakerId
+        const orbitIndex = orbitParticipants.findIndex((person) => person.id === participant.id)
+        const angle = (Math.PI * 2 * orbitIndex / Math.max(orbitParticipants.length, 1)) - Math.PI / 2
+        const radius = speaking ? 0 : count === 2 ? 31 : 33
+        const style = {
+          '--participant-x': `${50 + Math.cos(angle) * radius}%`,
+          '--participant-y': `${43 + Math.sin(angle) * radius * 0.78}%`,
+        }
+        const media = call.groupMedia[participant.id] || { audio: true, video: true }
+        const isSelf = participant.id === currentUser.id
+        return (
+          <div
+            key={participant.id}
+            className={`voice-participant ${speaking ? 'speaking' : ''} ${radius === 0 ? 'featured' : 'orbiting'}`}
+            style={style}
+            aria-label={`${participant.name}${speaking ? ', speaking' : ''}${media.audio ? '' : ', muted'}`}
+          >
+            <div className="voice-avatar-wrap">
+              <Avatar name={participant.name} image={participant.profileImage} size={speaking || count === 1 ? 116 : 72} />
+              {!media.audio && <span className="voice-muted-mark" aria-label="Muted">⌁</span>}
+            </div>
+            <span className="voice-participant-name">{isSelf ? 'You' : participant.name}</span>
+            {speaking && <span className="voice-speaking-label">Speaking</span>}
+          </div>
+        )
+      })}
+      <div className="voice-stage-caption">
+        <strong>{conversation?.name || call.call.name || 'Group voice call'}</strong>
+        <span>{count} {count === 1 ? 'person' : 'people'} in the call</span>
+      </div>
+    </section>
+  )
+}
+
 export default function AppShell() {
   const { pathname } = useLocation()
-  const { connected, epoch } = useChat()
+  const chat = useChat()
+  const { connected, epoch } = chat
   const { user, setUser } = useAuth()
   const call = useCall()
   const [phonePrompt, setPhonePrompt] = useState(user?.phone === '')
@@ -70,6 +120,13 @@ export default function AppShell() {
             <div className={`call-screen active-call ${call.call?.type === 'video' ? '' : 'voice'}`}>
               {call.call?.isGroup ? (
                 <>
+                  {call.call.type === 'audio' && (
+                    <GroupVoiceStage
+                      call={call}
+                      conversation={chat.conversations.items.find((item) => item.id === call.call.conversationId)}
+                      currentUser={user}
+                    />
+                  )}
                   {call.call.type === 'video' && (
                     <div className="group-remote-grid">
                       {Object.entries(call.groupStreams).map(([userId, stream]) => (
@@ -81,7 +138,7 @@ export default function AppShell() {
                     <audio key={userId} autoPlay ref={(el) => { if (el && el.srcObject !== stream) el.srcObject = stream }} />
                   ))}
                   {call.call.type === 'video' && call.localStream && <video className="local-video" ref={(el) => { if (el && el.srcObject !== call.localStream) el.srcObject = call.localStream }} autoPlay playsInline muted />}
-                  <h1>{call.call.name || 'Group call'}</h1>
+                  {call.call.type === 'video' && <h1>{call.call.name || 'Group call'}</h1>}
                   {Object.entries(call.groupMedia).filter(([, state]) => !state.audio || (call.call.type === 'video' && !state.video)).map(([userId, state]) => (
                     <span className="muted" key={userId}>
                       Participant {state.audio ? '' : 'muted'}{!state.audio && call.call.type === 'video' && !state.video ? ', ' : ''}{call.call.type === 'video' && !state.video ? 'camera off' : ''}

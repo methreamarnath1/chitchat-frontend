@@ -46,6 +46,7 @@ export default function CallProvider({ children }) {
   const [remoteStream, setRemoteStream] = useState(null)
   const [groupStreams, setGroupStreams] = useState({})
   const [groupMedia, setGroupMedia] = useState({})
+  const [groupSpeakerId, setGroupSpeakerId] = useState(null)
   const [peerMedia, setPeerMedia] = useState({ audio: true, video: true })
   const [muted, setMuted] = useState(false)
   const [cameraOff, setCameraOff] = useState(false)
@@ -64,6 +65,7 @@ export default function CallProvider({ children }) {
     setRemoteStream(null)
     setGroupStreams({})
     setGroupMedia({})
+    setGroupSpeakerId(null)
     setCall(null)
     setPhase('idle')
     setPeerMedia({ audio: true, video: true })
@@ -210,12 +212,18 @@ export default function CallProvider({ children }) {
       stream = await getMedia(type)
       const iceData = await getIceConfig()
       const res = await emitAck(socketRef.current, 'gcall:start', { conversationId, type })
-      const groupCall = { ...res.call, isGroup: true, conversationId }
-      setCall(groupCall)
+      const groupCall = {
+        ...res.call,
+        isGroup: true,
+        conversationId,
+        participantIds: [...new Set([...(res.call.participantIds || []), user.id])],
+      }
       callIdRef.current = groupCall.id
       callEpochRef.current = chat.epoch
+      setCall(groupCall)
       groupIceServers.current = iceData.iceServers
       setLocalMedia(stream)
+      setGroupMedia({ [user.id]: { audio: true, video: type === 'video' } })
       setPhase('active')
     } catch (e) {
       stream?.getTracks().forEach((track) => track.stop())
@@ -239,7 +247,7 @@ export default function CallProvider({ children }) {
         : e.name === 'NotFoundError' ? 'No microphone or camera was found'
         : e.message)
     }
-  }, [phase, getMedia, getIceConfig, socketRef, cleanup, toast, setLocalMedia, chat.epoch])
+  }, [phase, getMedia, getIceConfig, socketRef, cleanup, toast, setLocalMedia, chat.epoch, user.id])
 
   const joinGroup = useCallback(async (callId, type, conversationId) => {
     if (phase !== 'idle' && !(phase === 'ringing' && call?.isGroup && call.id === callId)) return
@@ -249,16 +257,24 @@ export default function CallProvider({ children }) {
       stream = await getMedia(groupCall?.type || 'audio')
       const iceData = await getIceConfig()
       const res = await emitAck(socketRef.current, 'gcall:join', { callId })
-      const currentCall = { ...res.call, isGroup: true, conversationId: res.call.conversationId || groupCall?.conversationId }
+      const participants = [...new Set([...(res.participants || []), user.id])]
+      const currentCall = {
+        ...res.call,
+        isGroup: true,
+        conversationId: res.call.conversationId || groupCall?.conversationId,
+        participantIds: [...new Set([...(res.call.participantIds || []), ...participants])],
+      }
       setCall(currentCall)
       callIdRef.current = callId
       callEpochRef.current = chat.epoch
       groupIceServers.current = iceData.iceServers
       setLocalMedia(stream)
+      setGroupMedia((current) => ({ ...current, [user.id]: { audio: true, video: groupCall.type === 'video' } }))
       setPhase('connecting')
-      const participants = (res.participants || []).filter((id) => id !== user.id)
-      for (const userId of participants) await offerGroupPeer(userId, stream, callId)
-      if (participants.length === 0) setPhase('active')
+      const existingParticipants = participants.filter((id) => id !== user.id)
+      for (const userId of existingParticipants) await offerGroupPeer(userId, stream, callId)
+      if (existingParticipants.length === 0) setPhase('active')
+      emitGroup('gcall:media_state', { callId, audio: true, video: groupCall.type === 'video' })
     } catch (e) {
       stream?.getTracks().forEach((track) => track.stop())
       cleanup()
@@ -266,7 +282,7 @@ export default function CallProvider({ children }) {
         : e.name === 'NotFoundError' ? 'No microphone or camera was found'
         : e.message)
     }
-  }, [phase, call, getMedia, getIceConfig, socketRef, user.id, offerGroupPeer, cleanup, toast, setLocalMedia, chat.epoch])
+  }, [phase, call, getMedia, getIceConfig, socketRef, user.id, offerGroupPeer, cleanup, toast, setLocalMedia, chat.epoch, emitGroup])
 
   const accept = useCallback(async () => {
     if (!call) return
@@ -391,7 +407,7 @@ export default function CallProvider({ children }) {
     }
     const onGroupIncoming = ({ call: incoming }) => {
       if (callIdRef.current) return
-      setCall({ ...incoming, isGroup: true })
+      setCall({ ...incoming, isGroup: true, participantIds: incoming.participantIds || [] })
       callIdRef.current = incoming.id
       callEpochRef.current = chat.epoch
       setPhase('ringing')
@@ -504,6 +520,64 @@ export default function CallProvider({ children }) {
   }, [socketRef, chat.connected, chat.epoch, call, phase, localStream, cleanup, flushIce, addIce, createGroupPeer, emitGroup, toast])
 
   useEffect(() => {
+    if (!call?.isGroup || !['connecting', 'active'].includes(phase)) {
+      return undefined
+    }
+
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) {
+      toast.error('Live speaker detection is not supported in this browser')
+      return undefined
+    }
+
+    let audioContext
+    let frame
+    let active = true
+    try {
+      audioContext = new AudioContextClass()
+      const sources = Object.entries({ ...groupStreams, [user.id]: localStream })
+        .filter(([, stream]) => stream?.getAudioTracks().length)
+        .map(([id, stream]) => {
+          const analyser = audioContext.createAnalyser()
+          analyser.fftSize = 512
+          audioContext.createMediaStreamSource(stream).connect(analyser)
+          return { id, analyser, samples: new Uint8Array(analyser.fftSize) }
+        })
+      const detect = () => {
+        if (!active) return
+        let speakerId = null
+        let peak = 0.035
+        for (const source of sources) {
+          source.analyser.getByteTimeDomainData(source.samples)
+          let sum = 0
+          for (const value of source.samples) {
+            const sample = (value - 128) / 128
+            sum += sample * sample
+          }
+          const level = Math.sqrt(sum / source.samples.length)
+          if (level > peak) {
+            peak = level
+            speakerId = source.id
+          }
+        }
+        setGroupSpeakerId((current) => current === speakerId ? current : speakerId)
+        frame = requestAnimationFrame(detect)
+      }
+      audioContext.resume().then(detect).catch((error) => {
+        if (active) toast.error(error.message)
+      })
+    } catch (error) {
+      toast.error(error.message)
+    }
+
+    return () => {
+      active = false
+      cancelAnimationFrame(frame)
+      if (audioContext && audioContext.state !== 'closed') audioContext.close()
+    }
+  }, [call?.isGroup, phase, groupStreams, localStream, user.id, toast])
+
+  useEffect(() => {
     if (!chat.connected || phase === 'idle' || !callIdRef.current || callEpochRef.current === chat.epoch) return
     if (call?.isGroup) {
       emitGroup('gcall:rejoin', { callId: callIdRef.current })
@@ -514,7 +588,7 @@ export default function CallProvider({ children }) {
   }, [chat.epoch, chat.connected, phase, socketRef, call, emitGroup])
 
   const value = {
-    call, phase, localStream, remoteStream, groupStreams, groupMedia, peerMedia, muted, cameraOff,
+    call, phase, localStream, remoteStream, groupStreams, groupMedia, groupSpeakerId, peerMedia, muted, cameraOff,
     start, startGroup, joinGroup, accept, reject, hangUp, toggleMute, toggleCamera,
   }
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>

@@ -22,7 +22,7 @@ function sections(users) {
  * Contacts in A-Z sections. Typing 2+ characters also searches everyone,
  * because the API has no endpoint that lists all users.
  */
-export default function PeoplePicker({ multi, selected, onToggle, excludeIds = [] }) {
+export default function PeoplePicker({ multi, selected, onToggle, excludeIds = [], showSelected = true }) {
   const [text, setText] = useState('')
   const { contacts, presence, loadContacts } = useChat()
   const search = usePeople(text)
@@ -52,7 +52,7 @@ export default function PeoplePicker({ multi, selected, onToggle, excludeIds = [
   return (
     <div className="picker">
       <SearchInput value={text} onChange={setText} label="Search people" maxLength={60} />
-      {selected.length > 0 && (
+      {showSelected && selected.length > 0 && (
         <p className="selected-names" aria-live="polite">Selected: {selected.map((u) => u.name).join(', ')}</p>
       )}
       {body}
