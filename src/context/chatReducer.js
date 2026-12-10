@@ -107,6 +107,7 @@ function receive(state, message) {
       messageType: message.messageType,
       senderId: message.sender.id,
       status: message.status,
+      deleted: Boolean(message.deleted),
       createdAt: message.createdAt,
     },
   }
@@ -117,6 +118,66 @@ function receive(state, message) {
       items: [updated, ...next.conversations.items.filter((c) => c.id !== id)],
     },
   }
+}
+
+function updateMessage(state, message) {
+  const id = message.conversationId
+  let next = state
+  if (state.messages[id]) {
+    next = updateThread(next, id, (thread) => ({
+      ...thread,
+      items: thread.items.map((item) => item.id === message.id ? { ...item, ...message } : item),
+    }))
+  }
+  const conversation = findConversation(next, id)
+  if (!conversation?.lastMessage || conversation.lastMessage.id !== message.id) return next
+  return updateConversation(next, id, (item) => ({
+    ...item,
+    lastMessage: {
+      ...item.lastMessage,
+      content: message.content,
+      deleted: Boolean(message.deleted),
+      messageType: message.messageType,
+    },
+  }))
+}
+
+function deleteMessage(state, { conversationId, messageId, scope, deletedAt }) {
+  let next = state
+  if (state.messages[conversationId]) {
+    next = updateThread(next, conversationId, (thread) => ({
+      ...thread,
+      items: scope === 'me'
+        ? thread.items.filter((item) => item.id !== messageId)
+        : thread.items.map((item) => item.id === messageId
+          ? { ...item, deleted: true, content: '', media: null, deletedAt }
+          : item),
+    }))
+  }
+  if (scope === 'everyone') {
+    next = updateConversation(next, conversationId, (conversation) => (
+      conversation.lastMessage?.id === messageId
+        ? { ...conversation, lastMessage: { ...conversation.lastMessage, content: '', deleted: true } }
+        : conversation
+    ))
+  } else {
+    next = updateConversation(next, conversationId, (conversation) => (
+      conversation.lastMessage?.id === messageId
+        ? { ...conversation, lastMessage: null, lastMessageAt: null }
+        : conversation
+    ))
+  }
+  return next
+}
+
+function clearConversation(state, id) {
+  const next = updateThread(state, id, () => ({ ...emptyThread, status: 'ready' }))
+  return updateConversation(next, id, (conversation) => ({
+    ...conversation,
+    unreadCount: 0,
+    lastMessage: null,
+    lastMessageAt: null,
+  }))
 }
 
 function receipt(state, { conversationId, messageIds, change }) {
@@ -214,6 +275,10 @@ export function chatReducer(state, action) {
       }
     case 'conversation/restored':
       return { ...state, removed: without(state.removed, action.id) }
+    case 'conversation/cleared':
+      return action.removed
+        ? chatReducer(state, { type: 'conversation/removed', id: action.id })
+        : clearConversation(state, action.id)
     case 'conversation/unread':
       return updateConversation(state, action.id, (c) => ({ ...c, unreadCount: action.count }))
 
@@ -238,6 +303,10 @@ export function chatReducer(state, action) {
 
     case 'message/received':
       return receive(state, action.message)
+    case 'message/updated':
+      return updateMessage(state, action.message)
+    case 'message/deleted':
+      return deleteMessage(state, action)
     case 'message/status':
       // Local pending <-> failed changes, which combine() would refuse to order.
       return updateThread(state, action.conversationId, (t) => ({

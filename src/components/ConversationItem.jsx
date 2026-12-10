@@ -6,6 +6,7 @@ import { preview as previewMessage } from '../utils/media.js'
 function preview(conversation, userId) {
   const last = conversation.lastMessage
   if (!last) return 'No messages yet'
+  if (last.deleted) return 'This message was deleted'
   const body = previewMessage(last)
   if (last.senderId === userId) return `You: ${body}`
   if (conversation.type !== 'group') return body

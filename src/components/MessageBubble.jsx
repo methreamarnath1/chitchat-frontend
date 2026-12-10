@@ -48,18 +48,27 @@ function Attachment({ message, onZoom, onMediaLoad }) {
   )
 }
 
-export default function MessageBubble({ message, mine, isGroup, first, last, showStatus, onRetry, onZoom, onMediaLoad, uploadProgress, onCancel }) {
+export default function MessageBubble({ message, mine, isGroup, first, last, showStatus, onRetry, onZoom, onMediaLoad, uploadProgress, onCancel, onEdit, onDelete }) {
   const { sender, content, media, status, createdAt } = message
   const failed = status === 'failed'
+  const deleted = Boolean(message.deleted)
 
   if (message.messageType === 'call') {
     const missed = message.call?.status === 'missed' || message.call?.status === 'cancelled'
     return (
       <div className="call-row">
-        <span className={missed ? 'danger-text' : ''}>
-          {message.call?.callType === 'video' ? <VideoIcon size={16} /> : <PhoneIcon size={16} />}
-          {content}
-        </span>
+        <div>
+          <span className={missed ? 'danger-text' : ''}>
+            {deleted ? 'This message was deleted' : <>
+              {message.call?.callType === 'video' ? <VideoIcon size={16} /> : <PhoneIcon size={16} />}
+              {content}
+            </>}
+          </span>
+          {!deleted && <div className="message-actions">
+            <button className="link" type="button" onClick={() => onDelete('me')}>Delete for me</button>
+            {mine && <button className="link" type="button" onClick={() => onDelete('everyone')}>Delete for everyone</button>}
+          </div>}
+        </div>
       </div>
     )
   }
@@ -75,8 +84,12 @@ export default function MessageBubble({ message, mine, isGroup, first, last, sho
         {!mine && isGroup && first && <span className="sender">{sender.name}</span>}
         <div className={`bubble ${last ? 'tail' : ''} ${media ? 'has-media' : ''} ${status === 'pending' ? 'pending' : ''}`}>
           <span className="visually-hidden">{mine ? 'You' : sender.name}: </span>
-          {media && <Attachment message={message} onZoom={onZoom} onMediaLoad={onMediaLoad} />}
-          {content && <p>{content}</p>}
+          {deleted
+            ? <p className="deleted-message">This message was deleted</p>
+            : <>
+              {media && <Attachment message={message} onZoom={onZoom} onMediaLoad={onMediaLoad} />}
+              {content && <p>{content}</p>}
+            </>}
           {status === 'pending' && uploadProgress != null && (
             <div className="upload-progress">
               <progress max="100" value={uploadProgress} aria-label={`Upload progress ${uploadProgress}%`} />
@@ -87,7 +100,15 @@ export default function MessageBubble({ message, mine, isGroup, first, last, sho
         {(last || showStatus || failed) && (
           <div className="meta">
             {last && <time dateTime={createdAt}>{formatTime(createdAt)}</time>}
+            {message.edited && !deleted && <span>edited</span>}
             {(showStatus || failed) && <MessageStatus status={status} onRetry={onRetry} />}
+          </div>
+        )}
+        {!deleted && status !== 'pending' && status !== 'failed' && (
+          <div className="message-actions">
+            {mine && message.messageType !== 'call' && <button className="link" type="button" onClick={onEdit}>Edit</button>}
+            <button className="link" type="button" onClick={() => onDelete('me')}>Delete for me</button>
+            {mine && <button className="link" type="button" onClick={() => onDelete('everyone')}>Delete for everyone</button>}
           </div>
         )}
       </div>

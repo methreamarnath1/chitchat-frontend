@@ -52,14 +52,14 @@ export default function AppShell() {
       </main>
       <BottomTabs />
       {call.phase !== 'idle' && (
-        <div className="call-overlay" role="dialog" aria-modal="true" aria-label={`${call.call?.type === 'video' ? 'Video' : 'Voice'} call`}>
+        <div className="call-overlay" role="dialog" aria-modal="true" aria-label={`${call.call?.type === 'video' ? 'Video' : 'Voice'} ${call.call?.isGroup ? 'group call' : 'call'}`}>
           {call.phase === 'ringing' && (
             <div className="call-screen">
-              <h1>{call.call?.caller?.name || 'Incoming call'}</h1>
-              <p>{call.call?.type === 'video' ? 'Video call' : 'Voice call'}</p>
+              <h1>{call.call?.isGroup ? call.call?.name || 'Group call' : call.call?.caller?.name || 'Incoming call'}</h1>
+              <p>{call.call?.isGroup ? 'Incoming group call' : call.call?.type === 'video' ? 'Video call' : 'Voice call'}</p>
               <div className="call-actions">
                 <button className="btn btn-danger" onClick={call.reject}>Decline</button>
-                <button className="btn" onClick={call.accept}>Accept</button>
+                <button className="btn" onClick={call.accept}>{call.call?.isGroup ? 'Join' : 'Accept'}</button>
               </div>
             </div>
           )}
@@ -68,16 +68,41 @@ export default function AppShell() {
           )}
           {(call.phase === 'connecting' || call.phase === 'active') && (
             <div className={`call-screen active-call ${call.call?.type === 'video' ? '' : 'voice'}`}>
-              {call.call?.type === 'video' && call.remoteStream
-                ? <video className="remote-video" ref={(el) => { if (el) el.srcObject = call.remoteStream }} autoPlay playsInline />
-                : <div className="call-avatar">{call.call?.callee?.name?.[0] || call.call?.caller?.name?.[0] || 'C'}</div>}
-              {call.call?.type === 'video' && call.localStream && <video className="local-video" ref={(el) => { if (el) el.srcObject = call.localStream }} autoPlay playsInline muted />}
-              {call.call?.type === 'audio' && call.remoteStream && <audio autoPlay ref={(el) => { if (el) el.srcObject = call.remoteStream }} />}
-              {!call.peerMedia.audio && <span className="muted">Peer muted</span>}
+              {call.call?.isGroup ? (
+                <>
+                  {call.call.type === 'video' && (
+                    <div className="group-remote-grid">
+                      {Object.entries(call.groupStreams).map(([userId, stream]) => (
+                        <video key={userId} className="group-remote-video" ref={(el) => { if (el && el.srcObject !== stream) el.srcObject = stream }} autoPlay playsInline />
+                      ))}
+                    </div>
+                  )}
+                  {call.call.type === 'audio' && Object.entries(call.groupStreams).map(([userId, stream]) => (
+                    <audio key={userId} autoPlay ref={(el) => { if (el && el.srcObject !== stream) el.srcObject = stream }} />
+                  ))}
+                  {call.call.type === 'video' && call.localStream && <video className="local-video" ref={(el) => { if (el && el.srcObject !== call.localStream) el.srcObject = call.localStream }} autoPlay playsInline muted />}
+                  <h1>{call.call.name || 'Group call'}</h1>
+                  {Object.entries(call.groupMedia).filter(([, state]) => !state.audio || (call.call.type === 'video' && !state.video)).map(([userId, state]) => (
+                    <span className="muted" key={userId}>
+                      Participant {state.audio ? '' : 'muted'}{!state.audio && call.call.type === 'video' && !state.video ? ', ' : ''}{call.call.type === 'video' && !state.video ? 'camera off' : ''}
+                    </span>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {call.call?.type === 'video' && call.remoteStream
+                    ? <video className="remote-video" ref={(el) => { if (el && el.srcObject !== call.remoteStream) el.srcObject = call.remoteStream }} autoPlay playsInline />
+                    : <div className="call-avatar">{call.call?.callee?.name?.[0] || call.call?.caller?.name?.[0] || 'C'}</div>}
+                  {call.call?.type === 'video' && call.localStream && <video className="local-video" ref={(el) => { if (el && el.srcObject !== call.localStream) el.srcObject = call.localStream }} autoPlay playsInline muted />}
+                  {call.call?.type === 'audio' && call.remoteStream && <audio autoPlay ref={(el) => { if (el && el.srcObject !== call.remoteStream) el.srcObject = call.remoteStream }} />}
+                  {!call.peerMedia.audio && <span className="muted">Peer muted</span>}
+                  {call.call?.type === 'video' && !call.peerMedia.video && <span className="muted">Peer camera off</span>}
+                </>
+              )}
               <div className="call-actions">
                 <button className="btn btn-quiet" onClick={call.toggleMute}>{call.muted ? 'Unmute' : 'Mute'}</button>
                 {call.call?.type === 'video' && <button className="btn btn-quiet" onClick={call.toggleCamera}>{call.cameraOff ? 'Camera on' : 'Camera off'}</button>}
-                <button className="btn btn-danger" onClick={call.hangUp}>Hang up</button>
+                <button className="btn btn-danger" onClick={call.hangUp}>{call.call?.isGroup ? 'Leave call' : 'Hang up'}</button>
               </div>
             </div>
           )}

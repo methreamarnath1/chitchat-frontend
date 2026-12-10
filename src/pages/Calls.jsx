@@ -27,6 +27,10 @@ export default function Calls() {
   useEffect(() => { load() }, [])
 
   const callback = (item) => {
+    if (item.isGroup || item.call?.isGroup) {
+      call.startGroup(item.conversationId, item.type)
+      return
+    }
     const peer = item.direction === 'outgoing' ? item.callee : item.caller
     if (!peer?.id) return
     call.start(item.conversationId, item.type)
@@ -47,7 +51,7 @@ export default function Calls() {
                       <span aria-hidden="true">{item.direction === 'outgoing' ? '↗' : '↙'}</span>
                       {item.type === 'video' ? <VideoIcon size={17} /> : <PhoneIcon size={17} />}
                     </span>
-                    <span className="call-history-name"><strong className={item.missed ? 'danger-text' : ''}>{peer?.name || 'Unknown'}</strong><small>{formatListTime(item.startedAt)} · {item.duration ? formatDuration(item.duration) : item.status}</small></span>
+                    <span className="call-history-name"><strong className={item.missed ? 'danger-text' : ''}>{item.isGroup || item.call?.isGroup ? item.conversation?.name || 'Group call' : peer?.name || 'Unknown'}</strong><small>{formatListTime(item.startedAt)} · {item.duration ? formatDuration(item.duration) : item.status}</small></span>
                     <span>{item.direction}</span>
                   </button>
                 </li>

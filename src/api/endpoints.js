@@ -44,6 +44,14 @@ export const getMessages = (id, { before, limit = 30 } = {}) =>
   request(`/conversations/${id}/messages${query({ limit, before })}`)
 export const sendMessage = (id, body, signal) =>
   request(`/conversations/${id}/messages`, { method: 'POST', body, signal })
+export const updateMessage = (id, content) =>
+  request(`/messages/${id}`, { method: 'PUT', body: { content } })
+export const deleteMessage = (id, scope = 'me') =>
+  request(`/messages/${id}${query({ scope })}`, { method: 'DELETE' })
+export const clearConversation = (id) =>
+  request(`/conversations/${id}/clear`, { method: 'POST' })
+export const deleteConversation = (id) =>
+  request(`/conversations/${id}`, { method: 'DELETE' })
 
 // Groups
 export const createGroup = (name, participantIds, description = '') =>
@@ -79,6 +87,7 @@ export const deleteStatus = (id) => request(`/statuses/${id}`, { method: 'DELETE
 // Calls
 export const getIceServers = () => request('/calls/ice-servers')
 export const getCalls = ({ limit = 30, before } = {}) => request(`/calls${query({ limit, before })}`)
+export const getConversationCall = (id) => request(`/conversations/${id}/call`)
 
 // Admin
 export const getAdminUsers = ({ page, limit, q }, signal) =>

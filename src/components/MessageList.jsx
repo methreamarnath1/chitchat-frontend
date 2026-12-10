@@ -14,8 +14,12 @@ const sameGroup = (a, b) => a && b && a.sender.id === b.sender.id && dayKey(a.cr
 
 export default function MessageList({ conversation, thread, typingUsers }) {
   const { user } = useAuth()
-  const { loadOlder, loadMessages, retry, cancelSend, uploadProgress } = useChat()
+  const { loadOlder, loadMessages, retry, cancelSend, uploadProgress, editMessage, deleteMessage } = useChat()
   const [zoomed, setZoomed] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [editText, setEditText] = useState('')
+  const [saving, setSaving] = useState(false)
   const { items, status, hasMore, loadingOlder, error } = thread
 
   const keyOf = (m) => m?.clientMessageId || m?.id || ''
@@ -33,6 +37,17 @@ export default function MessageList({ conversation, thread, typingUsers }) {
   }
 
   const lastMine = items.findLast((m) => m.sender.id === user.id)
+  const saveEdit = async (event) => {
+    event.preventDefault()
+    setSaving(true)
+    const success = await editMessage(editing.id, editText)
+    setSaving(false)
+    if (success) setEditing(null)
+  }
+  const confirmDelete = async () => {
+    const success = await deleteMessage(deleting.message.id, deleting.scope)
+    if (success) setDeleting(null)
+  }
 
   let body
   if (status === 'error' && items.length === 0) {
@@ -62,6 +77,8 @@ export default function MessageList({ conversation, thread, typingUsers }) {
             onCancel={() => cancelSend(message)}
             onZoom={setZoomed}
             onMediaLoad={stickIfNearBottom}
+            onEdit={() => { setEditing(message); setEditText(message.content || '') }}
+            onDelete={(scope) => setDeleting({ message, scope })}
           />
         </Fragment>
       )
@@ -86,6 +103,29 @@ export default function MessageList({ conversation, thread, typingUsers }) {
           <img className="zoomed" src={zoomed.src} alt={zoomed.name} referrerPolicy="no-referrer" />
           <div className="modal-actions">
             <button className="btn" onClick={() => setZoomed(null)}>Close</button>
+          </div>
+        </Modal>
+      )}
+      {editing && (
+        <Modal title="Edit message" onClose={() => setEditing(null)}>
+          <form onSubmit={saveEdit}>
+            <label className="field">
+              <span>Message</span>
+              <textarea value={editText} onChange={(event) => setEditText(event.target.value)} maxLength={4000} autoFocus />
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-quiet" onClick={() => setEditing(null)}>Cancel</button>
+              <button className="btn" disabled={saving || !editText.trim() || editText.trim() === editing.content}>Save</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {deleting && (
+        <Modal title={deleting.scope === 'everyone' ? 'Delete for everyone?' : 'Delete for me?'} onClose={() => setDeleting(null)}>
+          <p>This message will {deleting.scope === 'everyone' ? 'be removed for everyone.' : 'only be removed from your chat.'}</p>
+          <div className="modal-actions">
+            <button type="button" className="btn btn-quiet" onClick={() => setDeleting(null)}>Cancel</button>
+            <button type="button" className="btn btn-danger" onClick={confirmDelete}>Delete</button>
           </div>
         </Modal>
       )}

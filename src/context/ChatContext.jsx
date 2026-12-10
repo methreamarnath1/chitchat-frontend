@@ -133,6 +133,11 @@ export default function ChatProvider({ children }) {
       dispatch({ type: 'message/receipt', conversationId, messageIds: [messageId], change: { deliveredTo, status } }),
     message_read: ({ conversationId, readerId, messageIds }) =>
       dispatch({ type: 'message/receipt', conversationId, messageIds, change: { readBy: [readerId] } }),
+    message_edited: ({ message }) => dispatch({ type: 'message/updated', message }),
+    message_deleted: ({ conversationId, messageId, scope, deletedAt }) =>
+      dispatch({ type: 'message/deleted', conversationId, messageId, scope, deletedAt }),
+    conversation_cleared: ({ conversationId, removed }) =>
+      dispatch({ type: 'conversation/cleared', id: conversationId, removed }),
     conversation_read: ({ conversationId, unreadCount }) =>
       dispatch({ type: 'conversation/unread', id: conversationId, count: unreadCount }),
     unread_updated: ({ conversationId, unreadCount }) => {
@@ -380,6 +385,56 @@ export default function ChatProvider({ children }) {
 
   const removeConversation = useCallback((id) => dispatch({ type: 'conversation/removed', id }), [])
 
+  const editMessage = useCallback(async (id, content) => {
+    try {
+      const data = await api.updateMessage(id, content.trim())
+      dispatch({ type: 'message/updated', message: data.message })
+      return true
+    } catch (e) {
+      toast.error(e.message)
+      return false
+    }
+  }, [toast])
+
+  const deleteMessage = useCallback(async (id, scope) => {
+    try {
+      const data = await api.deleteMessage(id, scope)
+      dispatch({
+        type: 'message/deleted',
+        conversationId: data.conversationId,
+        messageId: data.messageId,
+        scope: data.scope,
+        deletedAt: data.deletedAt,
+      })
+      return true
+    } catch (e) {
+      toast.error(e.message)
+      return false
+    }
+  }, [toast])
+
+  const clearConversation = useCallback(async (id) => {
+    try {
+      await api.clearConversation(id)
+      dispatch({ type: 'conversation/cleared', id, removed: false })
+      return true
+    } catch (e) {
+      toast.error(e.message)
+      return false
+    }
+  }, [toast])
+
+  const deleteConversation = useCallback(async (id) => {
+    try {
+      await api.deleteConversation(id)
+      dispatch({ type: 'conversation/removed', id })
+      return true
+    } catch (e) {
+      toast.error(e.message)
+      return false
+    }
+  }, [toast])
+
   const startPrivateChat = useCallback(async (userId) => {
     try {
       const data = await api.createPrivateConversation({ userId })
@@ -436,11 +491,13 @@ export default function ChatProvider({ children }) {
     () => ({
       loadConversations, retryConversations, refreshConversation, upsertConversation, removeConversation,
       loadMessages, loadOlder, setActive, markRead, send, sendGif, cancelSend, retry, emit, startPrivateChat,
+      editMessage, deleteMessage, clearConversation, deleteConversation,
       loadContacts, addContact, removeContact,
       loadNotifications, retryNotifications, readNotification, readAllNotifications,
     }),
     [loadConversations, retryConversations, refreshConversation, upsertConversation, removeConversation,
       loadMessages, loadOlder, setActive, markRead, send, sendGif, cancelSend, retry, emit, startPrivateChat,
+    editMessage, deleteMessage, clearConversation, deleteConversation,
       loadContacts, addContact, removeContact,
       loadNotifications, retryNotifications, readNotification, readAllNotifications],
   )
