@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useAutoScroll } from '../hooks/useAutoScroll.js'
 import { useChat } from '../hooks/useChat.js'
+import { useToast } from '../hooks/useToast.js'
 import { dayKey } from '../utils/format.js'
 import DateSeparator from './DateSeparator.jsx'
 import EmptyState from './EmptyState.jsx'
@@ -15,6 +16,7 @@ const sameGroup = (a, b) => a && b && a.sender.id === b.sender.id && dayKey(a.cr
 export default function MessageList({ conversation, thread, typingUsers }) {
   const { user } = useAuth()
   const { loadOlder, loadMessages, retry, cancelSend, uploadProgress, editMessage, deleteMessage } = useChat()
+  const toast = useToast()
   const [zoomed, setZoomed] = useState(null)
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
@@ -48,6 +50,14 @@ export default function MessageList({ conversation, thread, typingUsers }) {
     const success = await deleteMessage(deleting.message.id, deleting.scope)
     if (success) setDeleting(null)
   }
+  const copyMessage = async (content) => {
+    try {
+      await navigator.clipboard.writeText(content)
+      toast.success('Message copied')
+    } catch {
+      toast.error('Could not copy message')
+    }
+  }
 
   let body
   if (status === 'error' && items.length === 0) {
@@ -79,6 +89,7 @@ export default function MessageList({ conversation, thread, typingUsers }) {
             onMediaLoad={stickIfNearBottom}
             onEdit={() => { setEditing(message); setEditText(message.content || '') }}
             onDelete={(scope) => setDeleting({ message, scope })}
+            onCopy={copyMessage}
           />
         </Fragment>
       )

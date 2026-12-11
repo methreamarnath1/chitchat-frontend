@@ -1,8 +1,9 @@
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth.js'
 import { formatDuration, formatSize, formatTime } from '../utils/format.js'
 import { mediaUrl } from '../utils/media.js'
 import Avatar from './Avatar.jsx'
-import { FileIcon, PhoneIcon, VideoIcon } from './Icons.jsx'
+import { ComposeIcon, CopyIcon, FileIcon, MoreIcon, PhoneIcon, TrashIcon, VideoIcon } from './Icons.jsx'
 import MessageStatus from './MessageStatus.jsx'
 
 function Attachment({ message, onZoom, onMediaLoad }) {
@@ -48,26 +49,96 @@ function Attachment({ message, onZoom, onMediaLoad }) {
   )
 }
 
-export default function MessageBubble({ message, mine, isGroup, first, last, showStatus, onRetry, onZoom, onMediaLoad, uploadProgress, onCancel, onEdit, onDelete }) {
+export default function MessageBubble({ message, mine, isGroup, first, last, showStatus, onRetry, onZoom, onMediaLoad, uploadProgress, onCancel, onEdit, onDelete, onCopy }) {
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const menuRef = useRef(null)
+  const pressTimer = useRef(null)
   const { sender, content, media, status, createdAt } = message
   const failed = status === 'failed'
   const deleted = Boolean(message.deleted)
 
+  useEffect(() => {
+    if (!actionsOpen) return undefined
+    const closeOnOutsideClick = (event) => {
+      if (!menuRef.current?.contains(event.target)) setActionsOpen(false)
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setActionsOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [actionsOpen])
+
+  useEffect(() => () => window.clearTimeout(pressTimer.current), [])
+
+  const startLongPress = (event) => {
+    if (event.button !== 0 || event.target.closest('button, a, input, audio, video')) return
+    window.clearTimeout(pressTimer.current)
+    pressTimer.current = window.setTimeout(() => setActionsOpen(true), 500)
+  }
+  const cancelLongPress = () => window.clearTimeout(pressTimer.current)
+  const showActions = (event) => {
+    event.preventDefault()
+    setActionsOpen(true)
+  }
+
   if (message.messageType === 'call') {
-    const missed = message.call?.status === 'missed' || message.call?.status === 'cancelled'
+    const callType = message.call?.callType === 'video' ? 'video' : 'voice'
+    const callStatus = message.call?.status
+    const unsuccessfulStatuses = ['missed', 'cancelled', 'no_answer', 'rejected', 'declined', 'failed']
+    const missed = unsuccessfulStatuses.includes(callStatus)
+    const completed = !missed && (
+      ['answered', 'connected', 'completed', 'ended', 'hangup', 'success'].includes(callStatus)
+      || Number(message.call?.duration) > 0
+    )
+    const callTitle = deleted
+      ? 'This message was deleted'
+      : callStatus === 'missed' || callStatus === 'no_answer'
+        ? `Missed ${callType} call`
+        : callStatus === 'cancelled'
+          ? `Cancelled ${callType} call`
+          : callStatus === 'rejected' || callStatus === 'declined'
+            ? `Declined ${callType} call`
+            : callStatus === 'failed'
+              ? `${callType[0].toUpperCase()}${callType.slice(1)} call failed`
+          : content || `${callType} call`
     return (
       <div className="call-row">
-        <div>
-          <span className={missed ? 'danger-text' : ''}>
-            {deleted ? 'This message was deleted' : <>
-              {message.call?.callType === 'video' ? <VideoIcon size={16} /> : <PhoneIcon size={16} />}
-              {content}
-            </>}
+        <div className={`call-event ${missed ? 'missed' : ''} ${completed ? 'completed' : ''}`}>
+          <span className="call-event-icon" aria-hidden="true">
+            {callType === 'video' ? <VideoIcon size={19} /> : <PhoneIcon size={18} />}
           </span>
-          {!deleted && <div className="message-actions">
-            <button className="link" type="button" onClick={() => onDelete('me')}>Delete for me</button>
-            {mine && <button className="link" type="button" onClick={() => onDelete('everyone')}>Delete for everyone</button>}
-          </div>}
+          <span className="call-event-copy">
+            <strong>{callTitle}</strong>
+            <small>
+              {formatTime(createdAt)}
+              {message.call?.duration ? ` · ${formatDuration(message.call.duration)}` : ''}
+            </small>
+          </span>
+          {!deleted && (
+            <div className="message-actions" ref={menuRef}>
+              <button
+                className="message-more"
+                type="button"
+                aria-label="More call message actions"
+                aria-haspopup="menu"
+                aria-expanded={actionsOpen}
+                onClick={() => setActionsOpen((open) => !open)}
+              >
+                <MoreIcon />
+              </button>
+              {actionsOpen && (
+                <div className="message-menu" role="menu" aria-label="Call message actions">
+                  <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); onDelete('me') }}><TrashIcon />Delete for me</button>
+                  {mine && <button type="button" role="menuitem" className="danger-action" onClick={() => { setActionsOpen(false); onDelete('everyone') }}><TrashIcon />Delete for everyone</button>}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     )
@@ -82,7 +153,14 @@ export default function MessageBubble({ message, mine, isGroup, first, last, sho
       )}
       <div className="row-body">
         {!mine && isGroup && first && <span className="sender">{sender.name}</span>}
-        <div className={`bubble ${last ? 'tail' : ''} ${media ? 'has-media' : ''} ${status === 'pending' ? 'pending' : ''}`}>
+        <div
+          className={`bubble ${last ? 'tail' : ''} ${media ? 'has-media' : ''} ${status === 'pending' ? 'pending' : ''}`}
+          onPointerDown={startLongPress}
+          onPointerUp={cancelLongPress}
+          onPointerLeave={cancelLongPress}
+          onPointerCancel={cancelLongPress}
+          onContextMenu={showActions}
+        >
           <span className="visually-hidden">{mine ? 'You' : sender.name}: </span>
           {deleted
             ? <p className="deleted-message">This message was deleted</p>
@@ -105,10 +183,25 @@ export default function MessageBubble({ message, mine, isGroup, first, last, sho
           </div>
         )}
         {!deleted && status !== 'pending' && status !== 'failed' && (
-          <div className="message-actions">
-            {mine && message.messageType !== 'call' && <button className="link" type="button" onClick={onEdit}>Edit</button>}
-            <button className="link" type="button" onClick={() => onDelete('me')}>Delete for me</button>
-            {mine && <button className="link" type="button" onClick={() => onDelete('everyone')}>Delete for everyone</button>}
+          <div className="message-actions" ref={menuRef}>
+            <button
+              className="message-more"
+              type="button"
+              aria-label="More message actions"
+              aria-haspopup="menu"
+              aria-expanded={actionsOpen}
+              onClick={() => setActionsOpen((open) => !open)}
+            >
+              <MoreIcon />
+            </button>
+            {actionsOpen && (
+              <div className="message-menu" role="menu" aria-label="Message actions">
+                {content && <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); onCopy(content) }}><CopyIcon />Copy message</button>}
+                {mine && message.messageType !== 'call' && <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); onEdit() }}><ComposeIcon />Edit message</button>}
+                <button type="button" role="menuitem" onClick={() => { setActionsOpen(false); onDelete('me') }}><TrashIcon />Delete for me</button>
+                {mine && <button type="button" role="menuitem" className="danger-action" onClick={() => { setActionsOpen(false); onDelete('everyone') }}><TrashIcon />Delete for everyone</button>}
+              </div>
+            )}
           </div>
         )}
       </div>
