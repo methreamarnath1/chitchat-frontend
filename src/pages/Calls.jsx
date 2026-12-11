@@ -44,10 +44,15 @@ export default function Calls() {
           <ul className="calls-list">
             {calls.map((item) => {
               const peer = item.direction === 'outgoing' ? item.callee : item.caller
+              const completed = !item.missed && (
+                Number(item.duration) > 0
+                || ['answered', 'connected', 'completed', 'ended', 'success'].includes(item.status)
+              )
+              const callState = item.missed ? 'missed' : completed ? 'completed' : ''
               return (
                 <li key={item.id}>
-                  <button className="call-history-row" onClick={() => callback(item)}>
-                    <span className={item.missed ? 'danger-text' : ''}>
+                  <button className={`call-history-row ${callState}`} onClick={() => callback(item)}>
+                    <span className="call-history-icon">
                       <span aria-hidden="true">{item.direction === 'outgoing' ? '↗' : '↙'}</span>
                       {item.type === 'video' ? <VideoIcon size={17} /> : <PhoneIcon size={17} />}
                     </span>

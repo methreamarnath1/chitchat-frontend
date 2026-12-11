@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { capitalise, lastSeenText } from '../utils/format.js'
 import Avatar from './Avatar.jsx'
-import { BackIcon, PhoneIcon, VideoIcon } from './Icons.jsx'
+import { BackIcon, ClearIcon, MoreIcon, PhoneIcon, TrashIcon, VideoIcon } from './Icons.jsx'
 import { useCall } from '../hooks/useCall.js'
 import { useChat } from '../hooks/useChat.js'
 import { useToast } from '../hooks/useToast.js'
@@ -81,13 +81,13 @@ export default function ChatHeader({ conversation }) {
         ) : (
           <div className="identity">{identity}</div>
         )}
-        <button type="button" className="icon-btn" disabled={call.phase !== 'idle'} onClick={() => isGroup ? call.startGroup(id, 'video') : call.start(id, 'video')} aria-label="Video call"><VideoIcon /></button>
-        <button type="button" className="icon-btn" disabled={call.phase !== 'idle'} onClick={() => isGroup ? call.startGroup(id, 'audio') : call.start(id, 'audio')} aria-label="Voice call"><PhoneIcon /></button>
+        <button type="button" className="icon-btn call-action" disabled={call.phase !== 'idle'} onClick={() => isGroup ? call.startGroup(id, 'video') : call.start(id, 'video')} aria-label="Video call" title="Video call"><VideoIcon /></button>
+        <button type="button" className="icon-btn call-action" disabled={call.phase !== 'idle'} onClick={() => isGroup ? call.startGroup(id, 'audio') : call.start(id, 'audio')} aria-label="Voice call" title="Voice call"><PhoneIcon /></button>
         <details className="chat-options">
-          <summary className="icon-btn" aria-label="Chat options" title="Chat options">⋯</summary>
+          <summary className="icon-btn" aria-label="Chat options" title="Chat options"><MoreIcon /></summary>
           <div className="chat-options-menu">
-            <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirm('clear') }}>Clear chat</button>
-            {!isGroup && <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirm('delete') }}>Delete chat</button>}
+            <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirm('clear') }}><ClearIcon />Clear chat</button>
+            {!isGroup && <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setConfirm('delete') }}><TrashIcon />Delete chat</button>}
           </div>
         </details>
       </header>

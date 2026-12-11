@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useChat } from '../hooks/useChat.js'
 import { useToast } from '../hooks/useToast.js'
 import { assetUrl } from '../utils/media.js'
+import { PlusIcon } from '../components/Icons.jsx'
 
 function PersonRow({ user }) {
   return (
@@ -128,11 +129,14 @@ export default function Statuses() {
 
   return (
     <section className="page page-wide">
-      <header className="page-header"><span /><h1>Status</h1><button className="link" onClick={() => setCompose(true)}>Add status</button></header>
+      <header className="page-header"><span /><h1>Status</h1><button className="btn btn-small status-add-button" onClick={() => setCompose(true)}><PlusIcon />Add status</button></header>
       <div className="page-body">
         <button className="status-own" onClick={() => mine.length ? openStatuses(mine) : setCompose(true)}>
-          <Avatar name={user.name} image={user.profileImage} size={58} />
-          <span><strong>My status</strong><small>{mine.length ? `${mine.length} active · ${mine.reduce((n, s) => n + (s.viewCount || 0), 0)} views` : 'Add status'}</small></span>
+          <span className="status-own-avatar">
+            <Avatar name={user.name} image={user.profileImage} size={58} />
+            {!mine.length && <span className="status-add-badge"><PlusIcon size={15} /></span>}
+          </span>
+          <span className="status-own-copy"><strong>My status</strong><small>{mine.length ? `${mine.length} active · ${mine.reduce((n, s) => n + (s.viewCount || 0), 0)} views` : 'Share a photo, video or update'}</small></span>
         </button>
         {mine.length > 0 && (
           <div className="my-status-list">

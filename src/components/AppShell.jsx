@@ -7,6 +7,7 @@ import { useChat } from '../hooks/useChat.js'
 import { useCall } from '../hooks/useCall.js'
 import Avatar from './Avatar.jsx'
 import BottomTabs from './BottomTabs.jsx'
+import { CallEndIcon, MicIcon, MicOffIcon, VideoIcon } from './Icons.jsx'
 import Sidebar from './Sidebar.jsx'
 
 const TAB_ROUTES = ['/chats', '/contacts', '/statuses', '/calls', '/settings']
@@ -21,40 +22,68 @@ function GroupVoiceStage({ call, conversation, currentUser }) {
     .map((id) => memberById.get(id) || { id, name: 'Participant' })
   const count = participants.length
   const orbitParticipants = participants.filter((participant) => participant.id !== call.groupSpeakerId)
+  const speaker = participants.find((participant) => participant.id === call.groupSpeakerId) || participants[0]
+  const speakerMedia = call.groupMedia[speaker.id] || { audio: true, video: true }
 
   return (
     <section className="group-voice-stage" aria-label="Group call participants">
-      {participants.map((participant) => {
-        const speaking = participant.id === call.groupSpeakerId
-        const orbitIndex = orbitParticipants.findIndex((person) => person.id === participant.id)
-        const angle = (Math.PI * 2 * orbitIndex / Math.max(orbitParticipants.length, 1)) - Math.PI / 2
-        const radius = speaking ? 0 : count === 2 ? 31 : 33
-        const style = {
-          '--participant-x': `${50 + Math.cos(angle) * radius}%`,
-          '--participant-y': `${43 + Math.sin(angle) * radius * 0.78}%`,
-        }
-        const media = call.groupMedia[participant.id] || { audio: true, video: true }
-        const isSelf = participant.id === currentUser.id
-        return (
-          <div
-            key={participant.id}
-            className={`voice-participant ${speaking ? 'speaking' : ''} ${radius === 0 ? 'featured' : 'orbiting'}`}
-            style={style}
-            aria-label={`${participant.name}${speaking ? ', speaking' : ''}${media.audio ? '' : ', muted'}`}
-          >
-            <div className="voice-avatar-wrap">
-              <Avatar name={participant.name} image={participant.profileImage} size={speaking || count === 1 ? 116 : 72} />
-              {!media.audio && <span className="voice-muted-mark" aria-label="Muted">⌁</span>}
+      <div className="voice-stage-canvas">
+        {participants.map((participant) => {
+          const speaking = participant.id === call.groupSpeakerId
+          const orbitIndex = orbitParticipants.findIndex((person) => person.id === participant.id)
+          const angle = (Math.PI * 2 * orbitIndex / Math.max(orbitParticipants.length, 1)) - Math.PI / 2
+          const radius = speaking ? 0 : count === 2 ? 31 : 33
+          const style = {
+            '--participant-x': `${50 + Math.cos(angle) * radius}%`,
+            '--participant-y': `${43 + Math.sin(angle) * radius * 0.78}%`,
+          }
+          const media = call.groupMedia[participant.id] || { audio: true, video: true }
+          const isSelf = participant.id === currentUser.id
+          return (
+            <div
+              key={participant.id}
+              className={`voice-participant ${speaking ? 'speaking' : ''} ${radius === 0 ? 'featured' : 'orbiting'}`}
+              style={style}
+              aria-label={`${participant.name}${speaking ? ', speaking' : ''}${media.audio ? '' : ', muted'}`}
+            >
+              <div className="voice-avatar-wrap">
+                <Avatar name={participant.name} image={participant.profileImage} size={speaking || count === 1 ? 116 : 72} />
+                {!media.audio && <span className="voice-muted-mark" aria-label="Muted">⌁</span>}
+              </div>
+              <span className="voice-participant-name">{isSelf ? 'You' : participant.name}</span>
+              {speaking && <span className="voice-speaking-label">Speaking</span>}
             </div>
-            <span className="voice-participant-name">{isSelf ? 'You' : participant.name}</span>
-            {speaking && <span className="voice-speaking-label">Speaking</span>}
-          </div>
-        )
-      })}
-      <div className="voice-stage-caption">
-        <strong>{conversation?.name || call.call.name || 'Group voice call'}</strong>
-        <span>{count} {count === 1 ? 'person' : 'people'} in the call</span>
+          )
+        })}
+        <div className="voice-stage-caption">
+          <strong>{conversation?.name || call.call.name || 'Group voice call'}</strong>
+          <span>{count} {count === 1 ? 'person' : 'people'} in the call</span>
+        </div>
       </div>
+      <aside className="voice-call-details" aria-label="Voice call details">
+        <div className="voice-details-heading">Participants <span>{count}</span></div>
+        <div className="voice-call-members">
+          {participants.map((participant) => {
+            const speaking = participant.id === call.groupSpeakerId
+            const media = call.groupMedia[participant.id] || { audio: true, video: true }
+            return (
+              <div className={`voice-call-member ${speaking ? 'speaking' : ''}`} key={participant.id}>
+                <Avatar name={participant.name} image={participant.profileImage} size={38} />
+                <span><strong>{participant.id === currentUser.id ? 'You' : participant.name}</strong><small>{speaking ? 'Speaking' : media.audio ? 'Listening' : 'Muted'}</small></span>
+                <i className={speaking ? 'voice-member-live' : ''} />
+              </div>
+            )
+          })}
+        </div>
+        <div className="voice-now-speaking">
+          <span className="voice-details-heading">Now speaking</span>
+          <div className="voice-speaker-card">
+            <Avatar name={speaker.name} image={speaker.profileImage} size={42} />
+            <span><strong>{speaker.id === currentUser.id ? 'You' : speaker.name}</strong><small>{speakerMedia.audio ? 'Live audio' : 'Muted'}</small></span>
+            <i />
+          </div>
+        </div>
+      </aside>
     </section>
   )
 }
@@ -69,6 +98,12 @@ export default function AppShell() {
   const [phone, setPhone] = useState('')
   const [phoneError, setPhoneError] = useState('')
   const isList = pathname === '/chats'
+  const voiceCallConversation = call.call?.isGroup
+    ? chat.conversations.items.find((item) => item.id === call.call.conversationId)
+    : null
+  const voiceCallTitle = call.call?.isGroup
+    ? call.call?.name || voiceCallConversation?.name || 'Group voice call'
+    : call.call?.callee?.name || call.call?.caller?.name || 'Voice call'
 
   const savePhone = async (event) => {
     event.preventDefault()
@@ -105,6 +140,10 @@ export default function AppShell() {
         <div className="call-overlay" role="dialog" aria-modal="true" aria-label={`${call.call?.type === 'video' ? 'Video' : 'Voice'} ${call.call?.isGroup ? 'group call' : 'call'}`}>
           {call.phase === 'ringing' && (
             <div className="call-screen">
+              <span className="call-kicker">Incoming {call.call?.isGroup ? 'group ' : ''}{call.call?.type === 'video' ? 'video' : 'voice'} call</span>
+              <div className="call-avatar" aria-hidden="true">
+                {(call.call?.isGroup ? call.call?.name : call.call?.caller?.name)?.[0]?.toUpperCase() || 'C'}
+              </div>
               <h1>{call.call?.isGroup ? call.call?.name || 'Group call' : call.call?.caller?.name || 'Incoming call'}</h1>
               <p>{call.call?.isGroup ? 'Incoming group call' : call.call?.type === 'video' ? 'Video call' : 'Voice call'}</p>
               <div className="call-actions">
@@ -114,10 +153,26 @@ export default function AppShell() {
             </div>
           )}
           {call.phase === 'calling' && (
-            <div className="call-screen"><h1>{call.call?.callee?.name || 'Calling…'}</h1><p>Calling…</p><button className="btn btn-danger" onClick={call.hangUp}>Cancel</button></div>
+            <div className="call-screen">
+              <span className="call-kicker">{call.call?.type === 'video' ? 'Video' : 'Voice'} call</span>
+              <div className="call-avatar" aria-hidden="true">{call.call?.callee?.name?.[0]?.toUpperCase() || 'C'}</div>
+              <h1>{call.call?.callee?.name || 'Calling…'}</h1>
+              <p>Calling…</p>
+              <button className="btn btn-danger" onClick={call.hangUp}>Cancel</button>
+            </div>
           )}
           {(call.phase === 'connecting' || call.phase === 'active') && (
-            <div className={`call-screen active-call ${call.call?.type === 'video' ? '' : 'voice'}`}>
+            <div className={`call-screen active-call ${call.call?.type === 'video' ? '' : 'voice voice-call-layout'}`}>
+              {call.call?.type === 'audio' && (
+                <header className="voice-call-header">
+                  <div className="voice-call-brand"><img src="/favicon.svg" alt="" /><span>chitchat</span></div>
+                  <div className="voice-call-heading">
+                    <strong>{voiceCallTitle}</strong>
+                    <small>{call.call?.isGroup ? `${voiceCallConversation?.participants?.length || 0} people · Voice call` : 'Voice call'}</small>
+                  </div>
+                  <span className="voice-call-live"><i />LIVE</span>
+                </header>
+              )}
               {call.call?.isGroup ? (
                 <>
                   {call.call.type === 'audio' && (
@@ -157,9 +212,9 @@ export default function AppShell() {
                 </>
               )}
               <div className="call-actions">
-                <button className="btn btn-quiet" onClick={call.toggleMute}>{call.muted ? 'Unmute' : 'Mute'}</button>
-                {call.call?.type === 'video' && <button className="btn btn-quiet" onClick={call.toggleCamera}>{call.cameraOff ? 'Camera on' : 'Camera off'}</button>}
-                <button className="btn btn-danger" onClick={call.hangUp}>{call.call?.isGroup ? 'Leave call' : 'Hang up'}</button>
+                <button className="btn btn-quiet" onClick={call.toggleMute}>{call.muted ? <MicOffIcon /> : <MicIcon />}{call.muted ? 'Unmute' : 'Mute'}</button>
+                {call.call?.type === 'video' && <button className="btn btn-quiet" onClick={call.toggleCamera}><VideoIcon />{call.cameraOff ? 'Camera on' : 'Camera off'}</button>}
+                <button className="btn btn-danger" onClick={call.hangUp}><CallEndIcon />{call.call?.isGroup ? 'Leave call' : 'Hang up'}</button>
               </div>
             </div>
           )}
